@@ -1,0 +1,221 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
+import moment from 'moment-timezone';
+import confetti from 'canvas-confetti';
+import { Moon, Sun, MapPin, Volume2, CheckCircle, Trash2, Clock } from 'lucide-react';
+
+// --- الثوابت والألوان ---
+const RAMADAN_THEME = {
+  primary: '#227670', secondary: '#D7F3F1', accent: '#39C5BB',
+  text: '#2B716C', bg: '#FFFFFF', subBg: '#AFE8E4'
+};
+
+const EID_THEME = {
+  primary: '#6B66C2', secondary: '#D5D3EE', accent: '#8E8BD0',
+  text: '#2C2966', bg: '#E6E6F5', subBg: '#B1AFDF'
+};
+
+const App = () => {
+  const [mode, setMode] = useState('ramadan'); // 'ramadan' or 'eid'
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [location, setLocation] = useState({ country: 'Palestine', city: 'Qalqilya', iso: 'PS' });
+  const [timings, setTimings] = useState(null);
+  const [currentTime, setCurrentTime] = useState(moment().tz("Asia/Gaza"));
+  const [todoList, setTodoList] = useState([]);
+  const [congrats, setCongrats] = useState({ from: '', to: '' });
+
+  // --- تشغيل صوت النقر ---
+  const playClick = () => {
+    const audio = new Audio('https://www.soundjay.com/buttons/sounds/button-16.mp3');
+    audio.volume = 0.2;
+    audio.play();
+  };
+
+  // --- جلب مواقيت الصلاة عبر API ---
+  const fetchTimings = useCallback(async () => {
+    try {
+      const response = await axios.get(`https://api.aladhan.com/v1/timingsByCity`, {
+        params: { city: location.city, country: location.country, method: 8 }
+      });
+      setTimings(response.data.data.timings);
+    } catch (error) {
+      console.error("Error fetching prayer times", error);
+    }
+  }, [location]);
+
+  useEffect(() => {
+    fetchTimings();
+    const timer = setInterval(() => {
+      setCurrentTime(moment().tz("Asia/Gaza")); // تحديث الساعة الحية
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [fetchTimings]);
+
+  // --- منطق العداد التنازلي ---
+  const getCountdown = (targetTime) => {
+    if (!timings) return "00:00:00";
+    const now = currentTime;
+    const target = moment.tz(`${moment().format('YYYY-MM-DD')} ${targetTime}`, "YYYY-MM-DD HH:mm", "Asia/Gaza");
+    
+    if (target.isBefore(now)) target.add(1, 'day');
+    
+    const diff = moment.duration(target.diff(now));
+    return `${String(Math.floor(diff.asHours())).padStart(2, '0')}:${String(diff.minutes()).padStart(2, '0')}:${String(diff.seconds()).padStart(2, '0')}`;
+  };
+
+  return (
+    <div className={`min-h-screen transition-colors duration-500 font-['Tajawal'] ${isDarkMode ? 'bg-gray-900 text-white' : ''}`} 
+         style={{ backgroundColor: isDarkMode ? '#1a1a1a' : (mode === 'ramadan' ? RAMADAN_THEME.bg : EID_THEME.bg) }}>
+      
+      {/* Header & Navigation */}
+      <header className="p-4 flex justify-between items-center shadow-sm bg-white/10 backdrop-blur-md sticky top-0 z-50">
+        <div className="flex gap-2">
+          <button onClick={() => { setMode('ramadan'); playClick(); }} 
+            className={`px-4 py-2 rounded-full transition ${mode === 'ramadan' ? 'bg-[#227670] text-white' : 'bg-gray-200'}`}>رمضان</button>
+          <button onClick={() => { setMode('eid'); playClick(); }} 
+            className={`px-4 py-2 rounded-full transition ${mode === 'eid' ? 'bg-[#6B66C2] text-white' : 'bg-gray-200'}`}>عيد الفطر</button>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="text-left font-mono text-lg font-bold border-l-2 border-gray-300 pl-4">
+            <Clock className="inline mr-2 w-5 h-5" />
+            {currentTime.format('hh:mm:ss A')}
+          </div>
+          <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 rounded-full bg-gray-100 dark:bg-gray-800">
+            {isDarkMode ? <Sun /> : <Moon />}
+          </button>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-4 py-8">
+        
+        {/* Location Selection */}
+        <section className="mb-10 flex flex-col items-center">
+          <div className="flex items-center gap-2 mb-4 bg-white p-3 rounded-2xl shadow-lg border-2" style={{ borderColor: mode === 'ramadan' ? '#88DCD6' : '#A9A2C0' }}>
+            <img src={`https://flagcdn.com/w40/${location.iso.toLowerCase()}.png`} alt="Flag" className="rounded shadow" />
+            <select className="bg-transparent outline-none font-bold text-gray-700" value={location.city} onChange={(e) => {setLocation({...location, city: e.target.value}); playClick();}}>
+               <option value="Qalqilya">قلقيلية</option>
+               <option value="Jerusalem">القدس</option>
+               <option value="Gaza">غزة</option>
+            </select>
+            <span className="text-gray-400">|</span>
+            <span className="font-bold">فلسطين</span>
+          </div>
+        </section>
+
+        {mode === 'ramadan' ? (
+          /* --- Ramadan Interface --- */
+          <div className="space-y-12 animate-fade-in">
+            <div className="text-center">
+              <div className="relative inline-block mb-4">
+                <Moon size={80} className="text-[#39C5BB] animate-pulse" />
+                <div className="absolute top-0 right-0 text-xs font-bold bg-white px-2 py-1 rounded-full border">يوم 15</div>
+              </div>
+              <h2 className="text-3xl font-bold text-[#227670] mb-8">شهر الخير والبركات</h2>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                <CounterCard title="المتبقي للإفطار (المغرب)" time={getCountdown(timings?.Maghrib)} color="#227670" />
+                <CounterCard title="المتبقي للسحور (الفجر)" time={getCountdown(timings?.Fajr)} color="#39C5BB" />
+              </div>
+            </div>
+
+            {/* Sidebar-like Grid Section */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-12">
+              <div className="lg:col-span-2 bg-[#D7F3F1] p-6 rounded-3xl shadow-inner border border-[#88DCD6]">
+                <h3 className="text-xl font-bold mb-4 text-[#227670]">إمساكية اليوم</h3>
+                
+                <PrayerTable timings={timings} currentDay={currentTime.format('D')} />
+              </div>
+              
+              <div className="bg-white p-6 rounded-3xl shadow-lg border-t-4 border-[#39C5BB]">
+                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><CheckCircle size={20}/> أعمال الخير</h3>
+                <TodoList mode="ramadan" />
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* --- Eid Interface --- */
+          <div className="space-y-12 animate-fade-in text-center">
+            <h2 className="text-4xl font-black text-[#6B66C2]">بشائر العيد تقترب!</h2>
+            <div className="flex justify-center gap-4 text-white">
+               <div className="bg-[#6B66C2] p-6 rounded-2xl w-24"><div className="text-3xl font-bold">04</div><div className="text-sm">أيام</div></div>
+               <div className="bg-[#8E8BD0] p-6 rounded-2xl w-24"><div className="text-3xl font-bold">12</div><div className="text-sm">ساعة</div></div>
+               <div className="bg-[#B1AFDF] p-6 rounded-2xl w-24"><div className="text-3xl font-bold">45</div><div className="text-sm">دقيقة</div></div>
+            </div>
+
+            <div className="max-w-md mx-auto bg-white p-8 rounded-3xl shadow-2xl border-2 border-[#D5D3EE]">
+              <h3 className="text-2xl font-bold text-[#514A71] mb-6">بطاقة تهنئة العيد</h3>
+              <input type="text" placeholder="من: (اسمك)" className="w-full p-3 mb-3 border rounded-xl" />
+              <input type="text" placeholder="إلى: (اسم المستلم)" className="w-full p-3 mb-6 border rounded-xl" />
+              <button onClick={() => {confetti(); playClick();}} className="w-full bg-[#6B66C2] text-white py-3 rounded-xl font-bold hover:bg-[#2C2966] transition">إنشاء البطاقة 🎉</button>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="mt-20 p-8 text-center text-sm border-t border-gray-200 opacity-70">
+        الحقوق محفوظة لـ عائشة معتصم / إناث قلقيلية الشرعية / وزارة الأوقاف / فلسطين
+      </footer>
+    </div>
+  );
+};
+
+// --- المكونات الفرعية (Sub-components) ---
+
+const CounterCard = ({ title, time, color }) => (
+  <div className="p-8 rounded-[2rem] shadow-xl bg-white border-b-8 transition-transform hover:scale-105" style={{ borderColor: color }}>
+    <p className="text-gray-500 mb-2 font-bold">{title}</p>
+    <div className="text-5xl font-mono tracking-widest font-black" style={{ color: color }}>
+      {time}
+    </div>
+  </div>
+);
+
+const PrayerTable = ({ timings, currentDay }) => (
+  <div className="overflow-x-auto">
+    <table className="w-full text-right border-collapse">
+      <thead>
+        <tr className="border-b-2 border-[#88DCD6] text-[#227670]">
+          <th className="p-2">اليوم</th>
+          <th className="p-2">الفجر</th>
+          <th className="p-2">الظهر</th>
+          <th className="p-2">المغرب</th>
+        </tr>
+      </thead>
+      <tbody className="text-gray-700">
+        {[1, 2, 3, 4, 5].map(day => (
+          <tr key={day} className={day === parseInt(currentDay) ? "bg-[#39C5BB]/20 font-bold" : "border-b border-white/50"}>
+            <td className="p-2">{day} رمضان</td>
+            <td className="p-2 text-red-600">{timings?.Fajr}</td>
+            <td className="p-2">{timings?.Dhuhr}</td>
+            <td className="p-2 text-green-700">{timings?.Maghrib}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+const TodoList = ({ mode }) => {
+  const [tasks, setTasks] = useState([
+    { id: 1, text: 'قراءة جزء من القرآن', done: false },
+    { id: 2, text: 'صدقة اليوم', done: false }
+  ]);
+
+  const toggleTask = (id) => {
+    setTasks(tasks.map(t => t.id === id ? {...t, done: !t.done} : t));
+  };
+
+  return (
+    <div className="space-y-3">
+      {tasks.map(task => (
+        <div key={task.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+          <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id)} className="w-5 h-5 accent-[#39C5BB]" />
+          <span className={task.done ? 'line-through text-gray-400' : ''}>{task.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export default App;
